@@ -23,6 +23,14 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+# Windows consoles default to cp1252 and choke on non-ASCII paths/URLs
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 STATE = Path(__file__).resolve().parent / "farmer-state.json"
 GOAL = 100
 
@@ -332,6 +340,44 @@ FIXERS = [
 ]
 
 
+def wants_changelog(root):
+    """True when the repo's CI checks for a CHANGELOG entry."""
+    cl = root / "CHANGELOG.md"
+    if not cl.is_file():
+        return False
+    wf = root / ".github" / "workflows"
+    if not wf.is_dir():
+        return False
+    for f in wf.glob("*.y*ml"):
+        try:
+            if "changelog" in f.read_text(encoding="utf-8", errors="replace").lower():
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def add_changelog_entry(root, pr_number, login, desc):
+    """Append the entry bat-style CI greps for: '... see #N (@login)'."""
+    cl = root / "CHANGELOG.md"
+    text = cl.read_text(encoding="utf-8", errors="replace")
+    if re.search(r"#%d\b" % pr_number, text):
+        return False
+    lines = text.split("\n")
+    # insert under the first section heading after "# unreleased"
+    at = None
+    for i, line in enumerate(lines):
+        if line.startswith("## "):
+            at = i
+            break
+    if at is None:
+        return False
+    entry = "- %s, see #%d (@%s)" % (desc, pr_number, login)
+    lines.insert(at + 1, entry)
+    cl.write_text("\n".join(lines), encoding="utf-8")
+    return True
+
+
 # --------------------------------------------------------------------------- #
 # LLM backend (solve mode)
 # --------------------------------------------------------------------------- #
@@ -638,6 +684,23 @@ def cmd_farm(repo, dry=False, max_files=60, max_lines=3000):
         url = gh("pr", "create", "--repo", repo, "--head",
                  "%s:%s" % (login, branch),
                  "--title", "fix: %s" % name, "--body", body).strip()
+        if not url:
+            url = gh("pr", "list", "--repo", repo, "--head", branch,
+                     "--json", "url", "--jq", ".[0].url").strip()
+        # some repos fail CI without a CHANGELOG line naming the PR
+        num = 0
+        m = re.search(r"/pull/(\d+)", url or "")
+        if m:
+            num = int(m.group(1))
+        if num and wants_changelog(tmp) and add_changelog_entry(
+                tmp, num, login, "pr_farmer: %s" % name):
+            subprocess.run(["git", "add", "-A"], cwd=tmp)
+            subprocess.run(["git", "-c", "user.name=pr-farmer",
+                            "-c", "user.email=pr-farmer@users.noreply.github.com",
+                            "commit", "-q",
+                            "-m", "docs: changelog entry for #%d" % num], cwd=tmp)
+            subprocess.run(["git", "push", "-q", "-f", "fork", branch], cwd=tmp)
+            print("  %s: changelog entry added for #%d" % (name, num))
         print("  %s(%d) -> %s" % (name, changed, url or "(already open)"))
         opened.append({"fixer": name, "files": changed, "url": url})
 

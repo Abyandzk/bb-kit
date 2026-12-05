@@ -58,6 +58,96 @@
         {
           "issue": 1618,
           "url": "https://github.com/sharkdp/bat/pull/4207"
+        },
+        {
+          "fixer": "fix_trailing_whitespace",
+          "files": 53,
+          "url": ""
+        },
+        {
+          "fixer": "fix_ruff",
+          "files": 6,
+          "url": ""
+        },
+        {
+          "fixer": "fix_copyright_year",
+          "files": 18,
+          "url": ""
+        },
+        {
+          "fixer": "fix_markdown_lists",
+          "files": 14,
+          "url": ""
+        },
+        {
+          "fixer": "fix_blank_lines",
+          "files": 7,
+          "url": ""
+        },
+        {
+          "fixer": "fix_gitattributes",
+          "files": 1,
+          "url": ""
+        },
+        {
+          "fixer": "fix_trailing_whitespace",
+          "files": 53,
+          "url": ""
+        },
+        {
+          "fixer": "fix_ruff",
+          "files": 6,
+          "url": ""
+        },
+        {
+          "fixer": "fix_copyright_year",
+          "files": 18,
+          "url": ""
+        },
+        {
+          "fixer": "fix_markdown_lists",
+          "files": 14,
+          "url": ""
+        },
+        {
+          "fixer": "fix_blank_lines",
+          "files": 7,
+          "url": ""
+        },
+        {
+          "fixer": "fix_gitattributes",
+          "files": 1,
+          "url": ""
+        },
+        {
+          "fixer": "fix_trailing_whitespace",
+          "files": 53,
+          "url": "https://github.com/sharkdp/bat/pull/4204"
+        },
+        {
+          "fixer": "fix_ruff",
+          "files": 6,
+          "url": "https://github.com/sharkdp/bat/pull/4205"
+        },
+        {
+          "fixer": "fix_copyright_year",
+          "files": 18,
+          "url": "https://github.com/sharkdp/bat/pull/4208"
+        },
+        {
+          "fixer": "fix_markdown_lists",
+          "files": 14,
+          "url": "https://github.com/sharkdp/bat/pull/4209"
+        },
+        {
+          "fixer": "fix_blank_lines",
+          "files": 7,
+          "url": "https://github.com/sharkdp/bat/pull/4210"
+        },
+        {
+          "fixer": "fix_gitattributes",
+          "files": 1,
+          "url": "https://github.com/sharkdp/bat/pull/4211"
         }
       ]
     }
