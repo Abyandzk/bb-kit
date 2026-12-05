@@ -41,7 +41,6 @@ LLM_MODEL = "kimi-k3.1-pro"
 
 # Repos to try first: small, active, responsive maintainers. Edit freely.
 SEED_REPOS = [
-    "psf/black",
     "astral-sh/ruff",
     "astral-sh/uv",
     "sharkdp/bat",
