@@ -22,6 +22,23 @@ Every script is stdlib-only Python 3. No dependencies.
 | `lead-board.py` | Append-only lead log for hypothesis rounds. Duplicate posts collapse into endorsements. |
 | `verify-results.py` | Re-derives every quoted measurement from the evidence files, not from memory. |
 
+## pr_farmer.py
+
+A separate tool in the same folder: it farms small mechanical PRs across other
+people's repos. Seven fixers, each on its own branch so no PR carries another's
+noise:
+
+```
+pr_farmer.py scan                 rank repos by PRs actually merged
+pr_farmer.py farm <owner/repo>    fork, clone, run fixers, open PRs
+pr_farmer.py status               progress toward a target
+```
+
+Fixers: trailing whitespace, ruff, common typos, stale copyright year,
+markdown list spacing, collapsed blank lines, `.gitattributes`. Each one is
+stdlib-only and skips anything bigger than `--max-files` / `--max-lines`,
+because a PR nobody can read is a PR that never merges.
+
 ## Which tool, and which not to
 
 The mistake is rarely picking the wrong tool. It is reaching for the wrong

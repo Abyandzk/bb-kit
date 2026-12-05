@@ -181,9 +181,148 @@ def shutil_which(name):
     return which(name)
 
 
+def fix_typos(root):
+    """Common misspellings. Word-boundary, case preserved."""
+    pairs = [
+        ("recieve", "receive"), ("recieved", "received"),
+        ("seperate", "separate"), ("seperated", "separated"),
+        ("occurence", "occurrence"), ("occurences", "occurrences"),
+        ("occured", "occurred"), ("definately", "definitely"),
+        ("accomodate", "accommodate"), ("begining", "beginning"),
+        ("beleive", "believe"), ("calender", "calendar"),
+        ("embarass", "embarrass"), ("enviroment", "environment"),
+        ("existance", "existence"), ("finaly", "finally"),
+        ("freind", "friend"), ("goverment", "government"),
+        ("independant", "independent"), ("knowlege", "knowledge"),
+        ("libary", "library"), ("managment", "management"),
+        ("neccessary", "necessary"), ("priviledge", "privilege"),
+        ("refered", "referred"), ("sucessful", "successful"),
+        ("suprise", "surprise"), ("untill", "until"),
+        ("wich", "which"), ("writting", "writing"),
+        ("teh", "the"), ("adn", "and"), ("taht", "that"), ("hte", "the"),
+    ]
+    fixed = 0
+    for p in root.rglob("*"):
+        if not p.is_file() or p.suffix not in (
+                ".py", ".md", ".js", ".ts", ".txt", ".rst"):
+            continue
+        if ".git" in p.parts:
+            continue
+        try:
+            data = p.read_bytes()
+            text = data.decode("utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        new = text
+        for bad, good in pairs:
+            new = re.sub(r"\b%s\b" % bad, good, new, flags=re.I)
+            # restore capitalisation of the replacement
+            new = re.sub(r"\b%s\b" % bad.capitalize(), good.capitalize(), new)
+        if new != text:
+            p.write_bytes(new.encode("utf-8"))
+            fixed += 1
+    return fixed
+
+
+def fix_copyright_year(root, year=None):
+    """Refresh a stale copyright year to the current one."""
+    import datetime
+    year = year or datetime.date.today().year
+    pat = re.compile(r"(Copyright(?:\s*\(c\))?\s+)(\d{4})(\s*[-,]\s*)(\d{4})?"
+                     r"(\s+)?(.*)$", re.I)
+    fixed = 0
+    for p in root.rglob("*"):
+        if not p.is_file() or p.suffix not in (
+                ".py", ".md", ".js", ".ts", ".txt", ".rst", ".c", ".go", ".rs"):
+            continue
+        if ".git" in p.parts:
+            continue
+        try:
+            data = p.read_bytes()
+            text = data.decode("utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        lines = text.split("\n")
+        changed = False
+        for i, line in enumerate(lines):
+            m = pat.search(line)
+            if not m:
+                continue
+            last = int(m.group(4)) if m.group(4) else int(m.group(2))
+            if last >= year:
+                continue
+            if m.group(4):
+                lines[i] = line[:m.start()] + "%s%s%s%d%s%s" % (
+                    m.group(1), m.group(2), m.group(3), year,
+                    m.group(5) or "", m.group(6) or "") + line[m.end():]
+            else:
+                lines[i] = line[:m.start()] + "%s%d%s" % (
+                    m.group(1), year, line[m.end():])
+            changed = True
+        if changed:
+            p.write_bytes("\n".join(lines).encode("utf-8"))
+            fixed += 1
+    return fixed
+
+
+def fix_markdown_lists(root):
+    """Give list markers a space: '-item' -> '- item'."""
+    fixed = 0
+    for p in root.rglob("*.md"):
+        if ".git" in p.parts:
+            continue
+        try:
+            data = p.read_bytes()
+            text = data.decode("utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        new = re.sub(r"^(\s*)([-*+])(\S)", r"\1\2 \3", text, flags=re.M)
+        new = re.sub(r"^(\s*)(\d+\.)(\S)", r"\1\2 \3", new, flags=re.M)
+        if new != text:
+            p.write_bytes(new.encode("utf-8"))
+            fixed += 1
+    return fixed
+
+
+def fix_blank_lines(root):
+    """Collapse three or more consecutive blank lines down to two."""
+    fixed = 0
+    for p in root.rglob("*"):
+        if not p.is_file() or p.suffix not in (
+                ".py", ".md", ".txt", ".js", ".ts", ".rst"):
+            continue
+        if ".git" in p.parts:
+            continue
+        try:
+            data = p.read_bytes()
+            text = data.decode("utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        new = re.sub(r"\n{4,}", "\n\n\n", text)
+        if new != text:
+            p.write_bytes(new.encode("utf-8"))
+            fixed += 1
+    return fixed
+
+
+def fix_gitattributes(root):
+    """Add a .gitattributes that pins line endings, if the repo has none."""
+    if (root / ".gitattributes").exists():
+        return 0
+    (root / ".gitattributes").write_text(
+        "# Pin line endings so checkouts are identical across platforms.\n"
+        "* text=auto eol=lf\n", encoding="utf-8")
+    return 1
+
+
 FIXERS = [
     fix_trailing_whitespace,
     fix_ruff,
+    fix_typos,
+    fix_copyright_year,
+    fix_markdown_lists,
+    fix_blank_lines,
+    fix_gitattributes,
 ]
 
 
