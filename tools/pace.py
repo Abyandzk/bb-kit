@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """pace.py - paced single requests / small sequences, default 2 req/s (0.5 s gap).
 
-Desk-prep tool for OneDoc Sessions 1-2. TEST-DAY ONLY: never point at a live
-target from the desk. Every request is written to the capture dir:
+Paced request driver for a hunt session. Never point at a live target from
+the desk. Every request is written to the capture dir:
   request-NN.txt   method, url, headers, body
   response-NN.txt  status, headers, body
 Capture naming per kit/README.md. Indices CONTINUE from the highest existing

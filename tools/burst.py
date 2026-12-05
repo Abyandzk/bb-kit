@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """burst.py - HTTP/2 synchronized burst (2-3 identical requests, one release).
 
-Desk-prep tool for OneDoc Session 2 / D2 (slot race). TEST-DAY ONLY: never
-run against api.onedoc.ch from the desk. A burst of 2-3 sent as ONE release
+Burst harness for a slot-race test. Never run against a live target from the desk. A burst of 2-3 sent as ONE release
 is one instant of traffic - inside the 2 req/s pacing default.
 
 Method (last-byte sync, per hunt-race-condition note): one h2 connection,

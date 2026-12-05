@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evidence lint for TimunCode bug-bounty work (BOS 2026-11-30).
+"""Evidence lint for bug-bounty work.
 
 Mechanical self-check BEFORE reporting. Catches the recurring error classes
 from the PELAJARAN document (15 documented errors, 29-30 Nov 2026).
@@ -25,7 +25,7 @@ Checks:
      boundary; a receipt in the previous hypothesis does not vouch here) is
      capped to `low` — the assertion is preserved in the report, but the
      reported severity must not outrank its provenance.
-     Ported from T3MP3ST src/operators/index.ts recordFinding() (assertedSeverity).
+     Ported from a recordFinding() severity check (assertedSeverity).
      low/info need no receipt (already at cap).
 
 Exit code: 0 = no errors (warnings ok), 1 = at least one error.
@@ -68,7 +68,7 @@ ID_PATTERNS = [
 
 FILE_REF_PATTERN = re.compile(r'([A-Za-z0-9_][A-Za-z0-9_.\-]*\.json)')
 
-# --- check 6: severity provenance cap (ported from T3MP3ST recordFinding) ---
+# --- check 6: severity provenance cap ---
 SEVERITY_TOKENS = ("critical", "high", "medium", "low", "info")
 # Severity mentioned in a SEVERITY CONTEXT counts regardless of case.
 SEVERITY_CONTEXT = re.compile(r'severit|severity|\bsev\b', re.I)

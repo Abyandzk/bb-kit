@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""budget.py - OneDoc notification budget tracker (30 SMS/email total,
+"""budget.py - notification budget tracker (30 SMS/email total,
 soft cap ~10 per session). State lives in budget.json next to this script
 (override with BUDGET_FILE env var for smoke tests).
 
@@ -57,7 +57,7 @@ def main() -> int:
         total = len(data["entries"])
         if total >= data["total_cap"] and not a.force:
             print(f"REFUSED: total cap {data['total_cap']} reached "
-                  f"({total} logged). Use --force only with BOS approval.")
+                  f"({total} logged). Use --force only with approval.")
             return 3
         data["entries"].append({
             "date": date.today().isoformat(),

@@ -22,7 +22,24 @@ Every script is stdlib-only Python 3. No dependencies.
 | `lead-board.py` | Append-only lead log for hypothesis rounds. Duplicate posts collapse into endorsements. |
 | `verify-results.py` | Re-derives every quoted measurement from the evidence files, not from memory. |
 
-`TOOLBOX.md` is the decision tree: which tool to reach for, and which one not to.
+## Which tool, and which not to
+
+The mistake is rarely picking the wrong tool. It is reaching for the wrong
+default. This table is the discipline.
+
+| You need to... | Use | Do NOT use |
+|---|---|---|
+| Map a surface with GETs | `pace.py` | a raw curl loop (no pacing, no captures) |
+| Read a JS bundle | fetch, then `grep` + `node` | reading the bundle top to bottom |
+| Run a browser flow | Playwright | curl (it cannot run JS) |
+| Replay your own traffic | a proxy you control | a proxy for anything off-brief |
+| Decode a JWT | a local one-liner | an online decoder (never paste a live token) |
+| Test a race condition | `burst.py` | two curls by hand (not simultaneous) |
+| Compare two responses | `bodydiff.py` | eyeballing two raw bodies |
+| Stay inside budget | `budget.py` | guessing |
+| Lint evidence before reporting | `evidence-lint.py` | reporting straight |
+| Reuse leads across rounds | `lead-board.py` | re-posting the same lead as a new card |
+| Check a number is real | `verify-results.py` | quoting a value from memory |
 
 ## The rule that makes it work
 
@@ -51,8 +68,7 @@ Each script has a docstring with its full flags. Run `python3 tools/<script>.py 
 
 ## Scope
 
-Built against fourteen live bug-bounty programs: 1Password, CM.com, Lightspark,
-OneDoc, GroveX, Algolia, Box, Wolt, YesWeHack, and others. The scripts are
+Built against fourteen live bug-bounty programs. The scripts are
 program-agnostic; the discipline is what transfers.
 
 ## License

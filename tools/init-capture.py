@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""init-capture.py - scaffold the capture tree for a OneDoc test session.
+"""init-capture.py - scaffold the capture tree for a test session.
 
 Desk-prep tool: creates captures/<date>-<label>/ with one subdirectory per
 hypothesis, each holding a notes.md skeleton and empty dirs for requests.

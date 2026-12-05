@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Lead board — PackBoard-style shared lead log for HYP rounds (BOS 2026-12-05).
+"""Lead board — append-only shared lead log for hypothesis rounds.
 
-Ported from T3MP3ST src/pack/board.ts, solo-hunting scale:
+Ported from a PackBoard-style board, scaled for solo hunting:
   - APPEND-ONLY JSONL log is the source of truth; projections fold on read.
   - DEDUP: a duplicate post collapses into an ENDORSEMENT (+smoke), never a
     second lead card. dedupKey formula (adapted, no line-bucket for web):
       with line:   {path}::{CWE}::{CLASS}::{line // 15}
       path only:   {path}::{CWE}::{CLASS}
-    (T3MP3ST buckets white-box lines in 15s; web leads carry endpoint + class.)
+    (white-box leads bucket by line; web leads carry endpoint + class.)
   - CLAIM is a real compare-and-set: the script reads the whole log, checks,
     then writes — single-threaded, so no await gap, same HT-1 invariant.
   - REFUTE only APPENDS a vote; status flips to `refuted` at quorum
@@ -40,7 +40,7 @@ def now():
 
 
 def dedup_key(where, cwe, cls, line):
-    """T3MP3ST dedupKey, adapted: path::CWE::CLASS (::line//15 when a line exists)."""
+    """dedupKey: path::CWE::CLASS (::line//15 when a line exists)."""
     c = f"{(cwe or '').upper()}::{(cls or '').lower()}"
     w = (where or "").lower()
     if line is not None:

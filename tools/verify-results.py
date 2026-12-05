@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Re-derive measurement claims in RESULTS files from the evidence corpus
-(BOS 2026-12-05, pattern: T3MP3ST scripts/verify-claims.mjs).
+(2026-12-05).
 
 The 29 Nov error class: a value miscounted from memory (signature length
 "113" vs measured 96). This script makes every quoted measurement re-derive
