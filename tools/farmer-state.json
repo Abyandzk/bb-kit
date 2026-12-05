@@ -4,47 +4,11 @@
     "psf/black": {
       "opened": [
         {
-          "branch": "pr-farmer/whitespace",
-          "url": ""
-        },
-        {
-          "branch": "pr-farmer/ruff",
-          "url": ""
-        },
-        {
-          "branch": "pr-farmer/dead-links",
-          "url": ""
-        },
-        {
-          "branch": "pr-farmer/fix_trailing_whitespace",
-          "url": ""
-        },
-        {
-          "branch": "pr-farmer/fix_ruff",
-          "url": ""
-        },
-        {
-          "branch": "pr-farmer/whitespace",
-          "url": ""
-        },
-        {
-          "branch": "pr-farmer/ruff",
-          "url": ""
-        },
-        {
-          "branch": "pr-farmer/dead-links",
-          "url": ""
-        },
-        {
-          "branch": "pr-farmer/fix_trailing_whitespace",
-          "url": "https://github.com/psf/black/pull/5794"
-        },
-        {
-          "branch": "pr-farmer/fix_ruff",
-          "url": "https://github.com/psf/black/pull/5795"
+          "fixer": "fix_trailing_whitespace",
+          "files": 29,
+          "url": "https://github.com/psf/black/pull/5796"
         }
-      ],
-      "merged": 0
+      ]
     }
   }
 }

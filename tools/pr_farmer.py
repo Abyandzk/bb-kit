@@ -109,7 +109,11 @@ def cmd_scan():
 # fixers
 # --------------------------------------------------------------------------- #
 def fix_trailing_whitespace(root):
-    """Strip trailing whitespace and ensure a final newline."""
+    """Strip trailing whitespace and ensure a final newline.
+
+    Operates on bytes so CRLF files stay CRLF; otherwise every line of a
+    CRLF repo shows up as changed and the PR is noise.
+    """
     fixed = 0
     for p in root.rglob("*"):
         if not p.is_file() or p.suffix not in (
@@ -118,25 +122,31 @@ def fix_trailing_whitespace(root):
         if ".git" in p.parts:
             continue
         try:
-            text = p.read_text(encoding="utf-8")
+            data = p.read_bytes()
+            text = data.decode("utf-8")
         except (UnicodeDecodeError, OSError):
             continue
-        new = re.sub(r"[ \t]+$", "", text, flags=re.M)
-        if new and not new.endswith("\n"):
+        new = re.sub(r"[ \t]+(?=\r?\n)", "", text)
+        if new and not new.endswith(("\n", "\r")):
             new += "\n"
-        if new != text:
-            p.write_text(new, encoding="utf-8")
+        if new.encode("utf-8") != data:
+            p.write_bytes(new.encode("utf-8"))
             fixed += 1
     return fixed
 
 
 def fix_ruff(root):
-    """Run ruff --fix if ruff is installed."""
-    if not shutil_which("ruff"):
+    """Run ruff --fix if ruff is installed. Returns the number of files changed."""
+    from shutil import which
+    if not which("ruff"):
         return 0
+    before = subprocess.run(["git", "status", "--porcelain"], cwd=root,
+                            capture_output=True, text=True).stdout.count("\n")
     subprocess.run(["ruff", "check", "--fix", "."], cwd=root,
                    capture_output=True, text=True)
-    return 1
+    after = subprocess.run(["git", "status", "--porcelain"], cwd=root,
+                           capture_output=True, text=True).stdout.count("\n")
+    return max(0, after - before)
 
 
 def fix_dead_links(root, limit=40):
@@ -180,7 +190,7 @@ FIXERS = [
 # --------------------------------------------------------------------------- #
 # farm
 # --------------------------------------------------------------------------- #
-def cmd_farm(repo, dry=False):
+def cmd_farm(repo, dry=False, max_files=60, max_lines=3000):
     state = load_state()
     entry = state["repos"].setdefault(repo, {"opened": [], "merged": 0})
 
@@ -201,49 +211,64 @@ def cmd_farm(repo, dry=False):
     gh("repo", "clone", repo, str(tmp), "--", "--depth", "1", check=True)
     subprocess.run(["git", "remote", "add", "fork", fork_url], cwd=tmp,
                    capture_output=True, text=True)
+    base = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"],
+                          cwd=tmp, capture_output=True, text=True).stdout.strip()
 
-    # one branch per fixer, so each becomes its own small PR
-    plans = []
-    for fn in FIXERS:
-        changed = fn(tmp)
-        if changed:
-            plans.append((fn.__name__, changed))
+    def clean():
+        subprocess.run(["git", "checkout", "-q", "-f", base], cwd=tmp)
+        subprocess.run(["git", "clean", "-qfd"], cwd=tmp)
 
-    # dead links are reported, not patched: fixing a URL is a judgement call
+    # dead links are reported once, not patched: fixing a URL is a judgement call
     dead = fix_dead_links(tmp)
     if dead:
         print("  %d dead link(s) found (not patched):" % len(dead))
         for rel, url in dead[:10]:
             print("    %s -> %s" % (rel, url))
 
-    if not plans:
-        print("  nothing to fix in %s" % repo)
-        return
-
-    print("  %d fixer(s) produced changes: %s"
-          % (len(plans), ", ".join("%s(%s)" % (n, c) for n, c in plans)))
-
-    if dry:
-        print("  --dry-run, no branches pushed")
-        return
-
-    for name, _ in plans:
+    # each fixer gets its own branch, committed before the next one runs
+    opened = []
+    for fn in FIXERS:
+        clean()
+        changed = fn(tmp)
+        if not changed:
+            continue
+        name = fn.__name__
         branch = "pr-farmer/%s" % name
-        subprocess.run(["git", "checkout", "-q", "-b", branch], cwd=tmp)
+        subprocess.run(["git", "checkout", "-q", "-B", branch], cwd=tmp)
         subprocess.run(["git", "add", "-A"], cwd=tmp)
+        # a PR nobody can read is a PR that never merges
+        stat = subprocess.run(["git", "diff", "--cached", "--shortstat"],
+                              cwd=tmp, capture_output=True, text=True).stdout
+        m = re.search(r"(\d+) file", stat)
+        files = int(m.group(1)) if m else 0
+        m = re.search(r"(\d+) insertion", stat)
+        ins = int(m.group(1)) if m else 0
+        if files > max_files or ins > max_lines:
+            print("  skipped %s: %d files / %d insertions (cap %d/%d)"
+                  % (name, files, ins, max_files, max_lines))
+            subprocess.run(["git", "reset", "-q", "--hard"], cwd=tmp)
+            continue
         subprocess.run(["git", "-c", "user.name=pr-farmer",
                         "-c", "user.email=pr-farmer@users.noreply.github.com",
                         "commit", "-q", "-m", "fix: %s" % name], cwd=tmp)
-        subprocess.run(["git", "push", "-q", "fork", branch], cwd=tmp)
+        if dry:
+            print("  would open: %s (%d file(s))" % (name, changed))
+            continue
+        subprocess.run(["git", "push", "-q", "-f", "fork", branch], cwd=tmp)
         body = ("Automated sweep: %s.\n\n"
                 "Generated by pr_farmer.py. Review and merge if it looks right; "
                 "close it if the repo would rather not." % name)
         url = gh("pr", "create", "--repo", repo, "--head",
                  "%s:%s" % (login, branch),
                  "--title", "fix: %s" % name, "--body", body).strip()
-        print("  opened %s" % url)
-        entry["opened"].append({"branch": branch, "url": url})
+        print("  %s(%d) -> %s" % (name, changed, url or "(already open)"))
+        opened.append({"fixer": name, "files": changed, "url": url})
 
+    if not opened:
+        print("  nothing to fix in %s" % repo)
+        return
+
+    entry["opened"].extend(opened)
     save_state(state)
 
 
@@ -276,7 +301,17 @@ def main():
     elif cmd == "farm":
         if len(sys.argv) < 3:
             sys.exit("usage: pr_farmer.py farm <owner/repo> [--dry-run]")
-        cmd_farm(sys.argv[2], dry="--dry-run" in sys.argv)
+        def _int(flag, default):
+            if flag in sys.argv:
+                i = sys.argv.index(flag)
+                try:
+                    return int(sys.argv[i + 1])
+                except (IndexError, ValueError):
+                    pass
+            return default
+        cmd_farm(sys.argv[2], dry="--dry-run" in sys.argv,
+                 max_files=_int("--max-files", 60),
+                 max_lines=_int("--max-lines", 3000))
     elif cmd == "status":
         cmd_status()
     else:
