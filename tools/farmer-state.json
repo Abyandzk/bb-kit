@@ -50,6 +50,14 @@
           "fixer": "fix: fix_trailing_whitespace",
           "url": "https://github.com/sharkdp/bat/pull/4204",
           "number": 4204
+        },
+        {
+          "issue": 1618,
+          "url": "https://github.com/sharkdp/bat/pull/4206"
+        },
+        {
+          "issue": 1618,
+          "url": "https://github.com/sharkdp/bat/pull/4207"
         }
       ]
     }
