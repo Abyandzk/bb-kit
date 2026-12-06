@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""id_capture.py — learn an app's Play product ids by watching what it asks for.
+"""id_capture.py — learn an app's Play product ids by watching JSON/Bundle puts.
 
-Guessing product ids works only when they leak into the APK. Usually they do
-not. The app already knows them: it calls BillingClient.queryProductDetailsAsync
-with the ids it wants. Hook that call, open the upgrade screen by hand, and the
-ids scroll past.
+Product ids usually live on the server and never appear in the APK, and the
+billing classes are obfuscated, so hooking BillingClient fails on most apps.
+The framework classes are not obfuscated: apps hand the ids to the Play call
+as `productId` / `skuId` / `product_id` entries in a JSONObject or a Bundle.
+Hook those putters instead, open the upgrade screen by hand, read the log.
 
-    id_capture.py --pkg com.google.android.apps.youtube.music --seconds 45
-    (then open the app's Premium / upgrade screen while it listens)
+    id_capture.py --pkg com.spotify.music --seconds 60
 """
 
 import argparse
@@ -27,61 +27,92 @@ if hasattr(sys.stdout, "reconfigure"):
     except Exception:
         pass
 
-JS = r'''
-function hookOnce() {
-  var names = [
-    "com.android.billingclient.api.BillingClientImpl",
-    "com.android.billingclient.api.BillingClient"
-  ];
-  var hooked = 0;
-  for (var n = 0; n < names.length; n++) {
-    var K;
-    try { K = Java.use(names[n]); } catch (e) { continue; }
+SERVER = "/data/local/tmp/frida-server-16.5.9"
+
+JS = r"""
+var KEYS = /product_?id|sku_?id|productid|skuid|offer_?id|base_?plan_?id/i;
+var IDVAL = /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+){0,4}$/;
+
+function note(payload) { send(payload); }
+
+function hookJson() {
+  var J = Java.use("org.json.JSONObject");
+  var ov = J.put.overloads;
+  for (var i = 0; i < ov.length; i++) {
+    (function (m) {
+      m.implementation = function () {
+        try {
+          var k = String(arguments[0]);
+          var v = String(arguments[1]);
+          if (KEYS.test(k) || (IDVAL.test(v) && v.length > 5 && v.length < 60)) {
+            note({ev: "id", src: "JSONObject", key: k, val: v});
+          }
+        } catch (e) {}
+        return m.apply(this, arguments);
+      };
+    })(ov[i]);
+  }
+  return ov.length;
+}
+
+function hookBundle() {
+  var n = 0;
+  var B = Java.use("android.os.Bundle");
+  var names = ["putString", "putStringArrayList", "putCharSequence",
+               "putParcelableArrayList"];
+  for (var i = 0; i < names.length; i++) {
     try {
-      var ov = K.queryProductDetailsAsync.overloads;
-      for (var i = 0; i < ov.length; i++) {
+      var ov = B[names[i]].overloads;
+      for (var j = 0; j < ov.length; j++) {
         (function (m) {
-          m.implementation = function (params, listener) {
-            var out = [];
+          m.implementation = function () {
             try {
-              var list = params.getProductList();
-              var Product = Java.use("com.android.billingclient.api.QueryProductDetailsParams$Product");
-              for (var j = 0; j < list.size(); j++) {
-                out.push(String(Java.cast(list.get(j), Product).getProductId()));
-              }
-            } catch (e) { out.push("ERR:" + e); }
-            send({ev: "query", products: out});
-            return m.call(this, params, listener);
+              var k = String(arguments[0]);
+              var v = String(arguments[1]);
+              if (KEYS.test(k)) note({ev: "id", src: "Bundle", key: k, val: v});
+            } catch (e) {}
+            return m.apply(this, arguments);
           };
-        })(ov[i]);
-        hooked++;
+        })(ov[j]);
+        n++;
       }
     } catch (e) {}
   }
-  return hooked;
+  return n;
 }
 
-var tries = 0;
-var timer = setInterval(function () {
-  tries++;
-  var n = 0;
-  try { n = hookOnce(); } catch (e) { send({ev: "err", msg: String(e)}); }
-  if (n > 0) {
-    send({ev: "hooked", count: n});
-    clearInterval(timer);
-  } else if (tries > 40) {
-    send({ev: "gaveup"});
-    clearInterval(timer);
-  }
-}, 500);
-'''
+Java.perform(function () {
+  var a = 0, b = 0;
+  try { a = hookJson(); } catch (e) {}
+  try { b = hookBundle(); } catch (e) {}
+  send({ev: "hooked", json: a, bundle: b});
+});
+"""
+
+
+def running():
+    return (device.sh("shell", "pidof frida-server-16.5.9").strip()
+            or device.sh("shell", "pidof frida-server").strip())
+
+
+def start_server():
+    device.sh("connect", os.environ.get("ADB_SERIAL", "127.0.0.1:16384"))
+    device.sh("forward", "tcp:27042", "tcp:27042")
+    if running():
+        return "running:" + running()
+    device.sh("shell", "setsid %s -l 0.0.0.0:27042 >/dev/null 2>&1 < /dev/null &" % SERVER)
+    for _ in range(12):
+        time.sleep(0.4)
+        if running():
+            break
+    return "started:" + running()
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pkg", required=True)
     ap.add_argument("--serial", default="127.0.0.1:16384")
-    ap.add_argument("--seconds", type=int, default=45)
+    ap.add_argument("--seconds", type=int, default=60)
     a = ap.parse_args()
 
     device.ADB = os.environ["ADB_PATH"]
@@ -90,16 +121,37 @@ def main():
     device.SERIAL = a.serial
     device.PKG = a.pkg
     device.ensure_root()
-    device.ensure_frida_server(27042)
-    device.sh("forward", "tcp:27042", "tcp:27042")
 
-    pid = device.launch_app()
-    if not pid:
-        sys.exit("could not launch %s" % a.pkg)
-    time.sleep(1)
+    def attach_retry(tries=4):
+        last = None
+        for i in range(tries):
+            try:
+                device.sh("connect", a.serial)
+                device.sh("forward", "tcp:27042", "tcp:27042")
+                time.sleep(0.4)
+                dev = frida.get_device_manager().add_remote_device("127.0.0.1:27042")
+                dev.enumerate_processes()
+                pid = device.sh("shell", "pidof %s" % a.pkg).strip()
+                if not pid:
+                    pid = device.launch_app()
+                time.sleep(0.6)
+                # frida 16.5.9 cannot resolve a numeric pid string, only names
+                procs = [x for x in dev.enumerate_processes() if x.pid == int(pid)]
+                target = procs[0].name if procs else a.pkg
+                return dev, dev.attach(target)
+            except Exception as e:
+                last = e
+                print("  attach attempt %d failed: %s" % (i + 1, str(e)[:80]),
+                      flush=True)
+                try:
+                    device.sh("connect", a.serial)
+                    start_server()
+                except Exception:
+                    pass
+        raise SystemExit("attach failed: %s" % last)
 
-    dev = frida.get_device_manager().add_remote_device("127.0.0.1:27042")
-    session = dev.attach(pid)
+    print("  frida-server: %s" % start_server(), flush=True)
+    dev, session = attach_retry()
     script = session.create_script(JS)
 
     seen = []
@@ -111,26 +163,25 @@ def main():
             return
         payload = msg.get("payload") or {}
         ev = payload.get("ev")
-        if ev == "query":
-            for p in payload.get("products") or []:
-                if p not in seen:
-                    seen.append(p)
-                    print("  ID: %s" % p, flush=True)
-        elif ev == "err":
-            print("  hook retry: %s" % payload.get("msg"), flush=True)
-        elif ev == "gaveup":
-            print("  gave up: BillingClient never appeared", flush=True)
-        elif ev == "hooked":
-            print("  hooked BillingClient — open the upgrade screen now", flush=True)
+        if ev == "hooked":
+            print("  hooked JSONObject=%s Bundle=%s — open the upgrade screen"
+                  % (payload.get("json"), payload.get("bundle")), flush=True)
+        elif ev == "id":
+            v = payload.get("val", "")
+            key = payload.get("key", "")
+            line = "%s %s = %s" % (payload.get("src"), key, v)
+            if line not in seen:
+                seen.append(line)
+                print("  HIT: %s" % line, flush=True)
 
     script.on("message", on_message)
     script.load()
     print("listening %ds on %s ..." % (a.seconds, a.pkg), flush=True)
     time.sleep(a.seconds)
     session.detach()
-    print("\ncaptured %d product id(s)" % len(seen))
-    for p in seen:
-        print("  %s" % p)
+    print("\ncaptured %d id line(s)" % len(seen))
+    for s in seen:
+        print("  %s" % s)
 
 
 if __name__ == "__main__":
